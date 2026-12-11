@@ -228,20 +228,13 @@ function addResult(url, label, resolution = '') {
 async function downloadVideo(url) {
   setStatus('正在取得影片檔案……');
   try {
-    const response = await fetch(url);
-const hostname = new URL(url).hostname.toLowerCase();
-
-if (
-  hostname === 'acgxmh.com' ||
-  hostname === 'www.acgxmh.com'
-) {
-  await analyzeWithWorker(url);
-  return;
-}
 
 const response = await fetch(url);
 if (!response.ok) throw new Error('HTTP ' + response.status);
-const html = await response.text();
+
+const blob = await response.blob();
+
+
     if (!blob.size) throw new Error('取得的檔案是空的');
 
     const filename = 'VideoCatcher_' + Date.now() + '.mp4';
@@ -333,9 +326,21 @@ async function scan() {
       return;
     }
 
-    const response = await fetch(url);
-    if (!response.ok) throw new Error('HTTP ' + response.status);
-    const html = await response.text();
+
+const hostname = new URL(url).hostname.toLowerCase();
+
+if (
+  hostname === 'acgxmh.com' ||
+  hostname === 'www.acgxmh.com'
+) {
+  await analyzeWithWorker(url);
+  return;
+}
+
+const response = await fetch(url);
+if (!response.ok) throw new Error('HTTP ' + response.status);
+const html = await response.text();
+
 
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const found = new Set();
