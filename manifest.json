@@ -1,0 +1,13 @@
+
+{
+  "name": "Video Catcher",
+  "short_name": "Video Catcher",
+  "description": "iPhone 網頁影片偵測與下載工具",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101827",
+  "theme_color": "#101827",
+  "icons": []
+}
