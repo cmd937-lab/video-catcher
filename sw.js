@@ -1,5 +1,5 @@
 
-const CACHE_NAME = 'video-catcher-v1';
+const CACHE_NAME = 'video-catcher-v2';
 
 const APP_FILES = [
   './',
