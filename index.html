@@ -1,0 +1,324 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Video Catcher">
+<link rel="manifest" href="./manifest.json">
+<title>Video Catcher</title>
+<style>
+:root {
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: #101827; color: #f8fafc;
+  padding: max(22px,env(safe-area-inset-top)) 18px 35px;
+}
+main { max-width: 620px; margin: auto; }
+header { text-align: center; padding: 22px 0; }
+.logo { font-size: 43px; }
+h1 { margin: 8px 0; font-size: 27px; }
+.subtitle { color: #9caec4; font-size: 14px; }
+.card {
+  background: #1d2a3d; border: 1px solid #34445c;
+  border-radius: 17px; padding: 18px; margin: 15px 0;
+}
+label { display: block; font-size: 14px; margin-bottom: 9px; }
+input {
+  width: 100%; padding: 14px; border-radius: 10px;
+  border: 1px solid #53657d; background: #101827;
+  color: white; font-size: 15px; margin-bottom: 12px;
+}
+button {
+  border: 0; border-radius: 11px; padding: 13px 15px;
+  font-size: 15px; font-weight: 650; cursor: pointer;
+}
+.primary { background: #3478f6; color: white; width: 100%; }
+.secondary { background: #34445c; color: white; }
+button:disabled { opacity: .5; }
+.note { font-size: 12px; line-height: 1.6; color: #aab9cc; }
+.status { white-space: pre-wrap; font-size: 14px; line-height: 1.6; }
+.result {
+  border: 1px solid #43546b; border-radius: 12px;
+  padding: 13px; margin-top: 12px; overflow-wrap: anywhere;
+}
+.result strong { color: #8db7ff; }
+.result button { margin-top: 10px; margin-right: 5px; }
+video { width: 100%; margin-top: 12px; border-radius: 12px; background: black; }
+footer { text-align: center; color: #8798ae; font-size: 12px; padding: 20px; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="logo">🎬</div>
+  <h1>Video Catcher</h1>
+  <div class="subtitle">iPhone 網頁影片偵測與下載工具</div>
+</header>
+
+<section class="card">
+  <label for="pageUrl">① 網頁網址或影片網址</label>
+  <input id="pageUrl" type="url"
+    placeholder="貼上網頁或 MP4 / M3U8 網址"
+    autocomplete="url">
+  <button class="primary" id="scan">開始偵測影片</button>
+  <p class="note">
+    支援辨識 MP4、M4V、MOV、M3U8。
+    網頁偵測需要目標網站允許跨來源讀取。
+  </p>
+</section>
+
+<section class="card">
+  <strong>② 偵測結果</strong>
+  <div id="status" class="status" style="margin-top:12px">
+    尚未開始偵測。
+  </div>
+  <div id="results"></div>
+</section>
+
+<section class="card">
+  <strong>③ 影片預覽</strong>
+  <video id="player" controls playsinline hidden></video>
+  <p class="note">
+    影片預覽是否可播放，取決於格式、網站權限及 Safari 支援程度。
+  </p>
+</section>
+
+<section class="card">
+  <strong>使用說明</strong>
+  <p class="note">
+    1. 貼上網頁網址或直接影片網址。<br>
+    2. 按開始偵測。<br>
+    3. 查看影片格式及可辨識解析度。<br>
+    4. MP4 可嘗試下載及透過 iOS 分享選單儲存到照片。<br>
+    5. M3U8 可辨識播放清單與畫質版本；完整串流下載及合併功能尚需後續實作。
+  </p>
+</section>
+
+<footer>Video Catcher · Personal PWA</footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const statusBox = $('status');
+const results = $('results');
+const player = $('player');
+
+function setStatus(message) {
+  statusBox.textContent = message;
+}
+
+function validHttpUrl(value) {
+  try {
+    const u = new URL(value);
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch { return false; }
+}
+
+function isMedia(url) {
+  return /\.(mp4|m4v|mov|m3u8)(?:$|[?#])/i.test(url);
+}
+
+function mediaType(url) {
+  return (url.match(/\.(mp4|m4v|mov|m3u8)(?:$|[?#])/i) || [,'未知'])[1].toUpperCase();
+}
+
+function addResult(url, label, resolution = '') {
+  if ([...results.querySelectorAll('[data-url]')]
+      .some(el => el.dataset.url === url)) return;
+
+  const box = document.createElement('div');
+  box.className = 'result';
+  box.dataset.url = url;
+
+  const title = document.createElement('strong');
+  title.textContent = label + ' · ' + mediaType(url) +
+    (resolution ? ' · ' + resolution : '');
+
+  const link = document.createElement('div');
+  link.className = 'note';
+  link.textContent = url;
+
+  box.append(title, link);
+
+  const preview = document.createElement('button');
+  preview.className = 'secondary';
+  preview.textContent = '預覽';
+  preview.onclick = () => {
+    player.hidden = false;
+    player.src = url;
+    player.load();
+    player.scrollIntoView({behavior:'smooth', block:'center'});
+  };
+
+  box.appendChild(preview);
+
+  if (/\.(mp4|m4v|mov)(?:$|[?#])/i.test(url)) {
+    const download = document.createElement('button');
+    download.className = 'secondary';
+    download.textContent = '下載影片';
+    download.onclick = () => downloadVideo(url);
+    box.appendChild(download);
+  } else {
+    const open = document.createElement('button');
+    open.className = 'secondary';
+    open.textContent = '開啟播放清單';
+    open.onclick = () => window.open(url, '_blank');
+    box.appendChild(open);
+  }
+
+  results.appendChild(box);
+}
+
+async function downloadVideo(url) {
+  setStatus('正在取得影片檔案……');
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+
+    const blob = await response.blob();
+    if (!blob.size) throw new Error('取得的檔案是空的');
+
+    const filename = 'VideoCatcher_' + Date.now() + '.mp4';
+    const file = new File([blob], filename, {
+      type: blob.type || 'video/mp4'
+    });
+
+    if (navigator.canShare && navigator.canShare({files:[file]})) {
+      await navigator.share({
+        files:[file],
+        title:'Video Catcher 影片'
+      });
+      setStatus('已開啟 iOS 分享選單。請選擇「儲存影片」（若有提供）。');
+    } else {
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objectUrl;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+      setStatus('已送出下載。請到 Safari 下載項目查看。');
+    }
+  } catch (error) {
+    setStatus('下載失敗：' + error.message +
+      '\n可能是網站禁止跨來源下載，或需要登入及授權。');
+  }
+}
+
+async function parseM3U8(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('無法讀取 M3U8：HTTP ' + response.status);
+
+  const text = await response.text();
+  const lines = text.split(/\r?\n/).map(x => x.trim());
+  const variants = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith('#EXT-X-STREAM-INF:')) {
+      const info = lines[i];
+      const next = lines.slice(i + 1).find(x => x && !x.startsWith('#'));
+      if (!next) continue;
+
+      const resolution = (info.match(/RESOLUTION=(\d+x\d+)/) || [,''])[1];
+      const bandwidth = (info.match(/BANDWIDTH=(\d+)/) || [,''])[1];
+
+      variants.push({
+        url: new URL(next, url).href,
+        resolution: resolution || '解析度未標示',
+        bandwidth
+      });
+    }
+  }
+
+  return {text, variants};
+}
+
+async function scan() {
+  const url = $('pageUrl').value.trim();
+  results.replaceChildren();
+  player.pause();
+  player.removeAttribute('src');
+  player.hidden = true;
+
+  if (!validHttpUrl(url)) {
+    setStatus('請輸入有效的 HTTP 或 HTTPS 網址。');
+    return;
+  }
+
+  setStatus('正在分析網址……');
+
+  try {
+    if (isMedia(url)) {
+      if (/\.m3u8(?:$|[?#])/i.test(url)) {
+        const data = await parseM3U8(url);
+        addResult(url, 'M3U8 播放清單');
+        if (data.variants.length) {
+          data.variants.forEach((v, i) =>
+            addResult(v.url, '畫質版本 ' + (i + 1), v.resolution)
+          );
+          setStatus('找到 ' + data.variants.length +
+            ' 個畫質版本。請注意：目前只完成播放清單解析，尚未合併下載串流片段。');
+        } else {
+          setStatus('找到 M3U8 播放清單。可能是媒體片段清單，或沒有提供多畫質版本。');
+        }
+      } else {
+        addResult(url, '直接影片網址');
+        setStatus('已辨識直接影片網址。');
+      }
+      return;
+    }
+
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const html = await response.text();
+
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const found = new Set();
+
+    doc.querySelectorAll('video, video source, source').forEach(el => {
+      const src = el.getAttribute('src');
+      if (src) found.add(new URL(src, url).href);
+    });
+
+    doc.querySelectorAll('meta').forEach(el => {
+      const key = (el.getAttribute('property') ||
+                   el.getAttribute('name') || '').toLowerCase();
+      if (['og:video','og:video:url','twitter:player:stream'].includes(key)) {
+        const content = el.getAttribute('content');
+        if (content) found.add(new URL(content, url).href);
+      }
+    });
+
+    const regex = /https?:\/\/[^"'\\\s<>]+?\.(?:mp4|m4v|mov|m3u8)(?:\?[^"'\\\s<>]*)?/gi;
+    (html.match(regex) || []).forEach(x => found.add(x));
+
+    const media = [...found].filter(isMedia);
+
+    if (!media.length) {
+      setStatus('沒有找到可辨識的影片網址。\n網站可能禁止跨來源讀取，或影片網址由 JavaScript 動態產生。');
+      return;
+    }
+
+    for (const item of media) addResult(item, '網頁影片資源');
+    setStatus('找到 ' + media.length + ' 個可能的影片資源。請逐一確認。');
+
+  } catch (error) {
+    setStatus('網頁分析失敗：' + error.message +
+      '\n\n常見原因：網站 CORS 跨來源限制、需要登入、影片由動態播放器載入。');
+  }
+}
+
+$('scan').addEventListener('click', scan);
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('./sw.js').catch(console.error);
+}
+</script>
+</body>
+</html>
