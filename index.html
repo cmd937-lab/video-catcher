@@ -110,6 +110,55 @@ const statusBox = $('status');
 const results = $('results');
 const player = $('player');
 
+const WORKER_URL =
+'https://video-catcher-analyzer.cmd937.workers.dev'
+
+async function analyzeWithWorker(pageUrl) {
+  setStatus('正在透過 Cloudflare Worker 分析網頁……');
+
+  const api = WORKER_URL +
+    '/analyze?url=' + encodeURIComponent(pageUrl);
+
+  const response = await fetch(api);
+  const data = await response.json();
+
+  if (!response.ok || data.success !== true) {
+    throw new Error(data.error || 'Worker HTTP ' + response.status);
+  }
+
+  if (data.type === 'html') {
+    const media = Array.isArray(data.media) ? data.media : [];
+
+    if (!media.length) {
+      setStatus('Worker 已讀取網頁，但沒有找到靜態影片網址。');
+      return;
+    }
+
+    media.forEach((url, index) => {
+      addResult(url, 'Worker 找到的影片資源 ' + (index + 1));
+    });
+
+    setStatus('Worker 分析成功！找到 ' + media.length + ' 個可能的影片資源。');
+    return;
+  }
+
+  if (data.type === 'm3u8') {
+    addResult(data.source, 'M3U8 播放清單');
+
+    const variants = Array.isArray(data.variants)
+      ? data.variants : [];
+
+    variants.forEach((item, index) => {
+      addResult(item.url, '畫質版本 ' + (index + 1));
+    });
+
+    setStatus('Worker 已分析 M3U8，找到 ' + variants.length + ' 個畫質版本。');
+    return;
+  }
+
+  throw new Error('Worker 回傳了不支援的資料格式');
+}
+
 function setStatus(message) {
   statusBox.textContent = message;
 }
@@ -180,9 +229,19 @@ async function downloadVideo(url) {
   setStatus('正在取得影片檔案……');
   try {
     const response = await fetch(url);
-    if (!response.ok) throw new Error('HTTP ' + response.status);
+const hostname = new URL(url).hostname.toLowerCase();
 
-    const blob = await response.blob();
+if (
+  hostname === 'acgxmh.com' ||
+  hostname === 'www.acgxmh.com'
+) {
+  await analyzeWithWorker(url);
+  return;
+}
+
+const response = await fetch(url);
+if (!response.ok) throw new Error('HTTP ' + response.status);
+const html = await response.text();
     if (!blob.size) throw new Error('取得的檔案是空的');
 
     const filename = 'VideoCatcher_' + Date.now() + '.mp4';
