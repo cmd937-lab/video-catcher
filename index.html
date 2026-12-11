@@ -378,7 +378,10 @@ const html = await response.text();
   }
 }
 
-$('scan').addEventListener('click', scan);
+$('scan').addEventListener('click', () => {
+  setStatus('按鈕測試成功！JavaScript 事件已觸發。');
+  scan();
+});
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').catch(console.error);
